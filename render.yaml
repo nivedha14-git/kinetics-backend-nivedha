@@ -1,0 +1,12 @@
+# Render.com configuration
+# See https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: kinetics-bot
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false  # Set manually in dashboard

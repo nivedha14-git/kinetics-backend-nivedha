@@ -1,0 +1,24 @@
+{
+    "id": "echo_bot",
+    "name": "Echo Bot Workflow",
+    "nodes": [
+        {
+            "id": "tg_trigger",
+            "type": "trigger.telegram.message",
+            "config": {}
+        },
+        {
+            "id": "tg_reply",
+            "type": "telegram.send_message",
+            "config": {
+                "text": "Echo: {{input.text}}"
+            }
+        }
+    ],
+    "edges": [
+        {
+            "from": "tg_trigger",
+            "to": "tg_reply"
+        }
+    ]
+}
