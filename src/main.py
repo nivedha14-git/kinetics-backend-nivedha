@@ -130,7 +130,7 @@ async def get_workflow_for_event(payload: dict) -> Workflow | None:
     if not event_type:
         return None
     
-    # Find workflow with matching trigger type
+    # Find workflow with matching trigger type (exact match only)
     workflows = await db.list_workflows()
     for wf in workflows:
         full_wf = await db.get_workflow(wf["id"])
@@ -139,14 +139,7 @@ async def get_workflow_for_event(payload: dict) -> Workflow | None:
                 if node.get("type") == event_type:
                     return Workflow(**full_wf["definition"])
     
-    # Fallback: try any Telegram trigger workflow
-    for wf in workflows:
-        full_wf = await db.get_workflow(wf["id"])
-        if full_wf:
-            for node in full_wf["definition"].get("nodes", []):
-                if node.get("type", "").startswith("trigger.telegram."):
-                    return Workflow(**full_wf["definition"])
-    
+    # No fallback - only exact matches trigger workflows
     return None
 
 
