@@ -41,7 +41,10 @@ class TransformNode(BaseNode):
             # No mapping = pass through
             return input_data
 
-        result = {}
+        # Start with original input (preserves chat_id, user, etc.)
+        result = {**input_data}
+        
+        # Add/override with mapped fields
         for output_key, template in mapping.items():
             if isinstance(template, str):
                 result[output_key] = self._render_template(template, input_data)
