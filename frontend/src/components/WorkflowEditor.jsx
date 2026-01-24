@@ -16,7 +16,7 @@ import '@xyflow/react/dist/style.css';
 import Sidebar from './Sidebar';
 import ConfigPanel from './ConfigPanel';
 import CustomNode from '../nodes/CustomNode';
-import { createWorkflow, updateWorkflow, getWorkflow } from '../api/client';
+import { createWorkflow, updateWorkflow, getWorkflow, listCredentials } from '../api/client';
 
 const nodeTypes = { custom: CustomNode };
 
@@ -35,6 +35,25 @@ export default function WorkflowEditor() {
     const [workflowName, setWorkflowName] = useState('Untitled Workflow');
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState(null);
+    const [credentials, setCredentials] = useState([]);
+    const [selectedBot, setSelectedBot] = useState('');
+
+    // Load credentials
+    useEffect(() => {
+        loadCredentials();
+    }, []);
+
+    const loadCredentials = async () => {
+        try {
+            const creds = await listCredentials();
+            setCredentials(creds);
+            if (creds.length > 0 && !selectedBot) {
+                setSelectedBot(creds[0].id);
+            }
+        } catch (err) {
+            console.error('Failed to load credentials:', err);
+        }
+    };
 
     // Load existing workflow
     useEffect(() => {
@@ -48,6 +67,11 @@ export default function WorkflowEditor() {
             const wf = await getWorkflow(wfId);
             setWorkflowId(wfId);
             setWorkflowName(wf.name || wf.definition?.name || 'Untitled');
+
+            // Load credential ID if workflow has one
+            if (wf.credential_id) {
+                setSelectedBot(wf.credential_id);
+            }
 
             // Convert workflow nodes to React Flow format
             const definition = wf.definition || wf;
@@ -182,13 +206,15 @@ export default function WorkflowEditor() {
                 await updateWorkflow(workflowId, {
                     name: workflowName,
                     nodes: workflowNodes,
-                    edges: workflowEdges
+                    edges: workflowEdges,
+                    credential_id: selectedBot || null
                 });
             } else {
                 const result = await createWorkflow({
                     name: workflowName,
                     nodes: workflowNodes,
-                    edges: workflowEdges
+                    edges: workflowEdges,
+                    credential_id: selectedBot || null
                 });
                 setWorkflowId(result.id);
             }
@@ -231,6 +257,27 @@ export default function WorkflowEditor() {
                             width: '200px'
                         }}
                     />
+                    {credentials.length > 0 && (
+                        <select
+                            value={selectedBot}
+                            onChange={(e) => setSelectedBot(e.target.value)}
+                            style={{
+                                padding: '8px 12px',
+                                background: 'var(--bg-node)',
+                                border: '1px solid var(--border)',
+                                borderRadius: '6px',
+                                color: 'var(--text)',
+                                fontSize: '13px'
+                            }}
+                        >
+                            <option value="">No bot selected</option>
+                            {credentials.map(c => (
+                                <option key={c.id} value={c.id}>
+                                    🤖 {c.name}
+                                </option>
+                            ))}
+                        </select>
+                    )}
                     <button className="btn btn-secondary" onClick={handleClear}>
                         Clear
                     </button>

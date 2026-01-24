@@ -38,6 +38,7 @@ class WorkflowCreate(BaseModel):
     name: str
     nodes: list[dict[str, Any]]
     edges: list[dict[str, Any]]
+    credential_id: str | None = None
 
 
 class WorkflowUpdate(BaseModel):
@@ -45,6 +46,7 @@ class WorkflowUpdate(BaseModel):
     name: str | None = None
     nodes: list[dict[str, Any]] | None = None
     edges: list[dict[str, Any]] | None = None
+    credential_id: str | None = None
 
 
 # ============== App Lifecycle ==============
@@ -159,15 +161,44 @@ async def api_list_credentials():
 
 @app.post("/credentials")
 async def api_create_credential(request: Request):
-    """Create a new credential."""
+    """Create a new credential and auto-register webhook for Telegram bots."""
+    import httpx
+    
     data = await request.json()
     credential_id = str(uuid.uuid4())
+    token = data.get("token", "")
+    service = data.get("service", "telegram")
+    
     result = await db.create_credential(
         credential_id=credential_id,
         name=data.get("name", "Unnamed"),
-        service=data.get("service", "telegram"),
-        token=data.get("token", "")
+        service=service,
+        token=token
     )
+    
+    # Auto-register webhook for Telegram bots
+    if service == "telegram" and token:
+        webhook_url = f"https://kinetics.onrender.com/webhooks/telegram/{token}"
+        api_url = f"https://api.telegram.org/bot{token}/setWebhook"
+        
+        allowed_updates = [
+            "message", "edited_message", "channel_post", "edited_channel_post",
+            "inline_query", "callback_query", "shipping_query", "pre_checkout_query",
+            "poll", "poll_answer"
+        ]
+        
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                response = await client.post(api_url, json={
+                    "url": webhook_url,
+                    "allowed_updates": allowed_updates
+                })
+                webhook_result = response.json()
+                result["webhook_registered"] = webhook_result.get("ok", False)
+                result["webhook_url"] = webhook_url
+        except Exception as e:
+            result["webhook_error"] = str(e)
+    
     return result
 
 
@@ -178,6 +209,7 @@ async def api_delete_credential(credential_id: str):
     if not deleted:
         raise HTTPException(status_code=404, detail="Credential not found")
     return {"deleted": True}
+
 
 
 # ============== Health Check ==============
