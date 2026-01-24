@@ -52,14 +52,24 @@ class ConditionNode(BaseNode):
         context: dict[str, Any]
     ) -> dict[str, Any]:
         """Evaluate condition and return result."""
+        # Support both nested "condition" key and flat config
         condition = config.get("condition", {})
         
-        if not condition:
-            raise NodeExecutionError(
-                node_id=context.get("node_id", "unknown"),
-                node_type="condition.if",
-                message="Condition config is required"
-            )
+        # If no nested condition, check if config itself has the fields
+        if not condition and (config.get("field") or config.get("operator")):
+            condition = {
+                "field": config.get("field", ""),
+                "operator": config.get("operator", "equals"),
+                "value": config.get("value", "")
+            }
+        
+        # If still no condition config, pass through with result=true
+        if not condition or not condition.get("field"):
+            return {
+                **input_data,
+                "condition_result": True,
+                "branch": "true"
+            }
 
         field_path = condition.get("field", "")
         operator = condition.get("operator", "equals")

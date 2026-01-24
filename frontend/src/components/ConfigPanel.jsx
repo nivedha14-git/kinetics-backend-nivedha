@@ -1,12 +1,36 @@
-                          /**
- * Node configuration panel
+/**
+ * Node configuration panel with input variable tokens
  */
 import { useState, useEffect } from 'react';
+
+// Available output fields from each node type
+const NODE_OUTPUTS = {
+    'trigger.telegram.message': [
+        { key: 'chat_id', label: 'Chat ID', type: 'number' },
+        { key: 'text', label: 'Message Text', type: 'string' },
+        { key: 'user.id', label: 'User ID', type: 'number' },
+        { key: 'user.username', label: 'Username', type: 'string' },
+        { key: 'user.first_name', label: 'First Name', type: 'string' },
+        { key: 'message_id', label: 'Message ID', type: 'number' },
+    ],
+    'http.request': [
+        { key: 'status_code', label: 'Status Code', type: 'number' },
+        { key: 'data', label: 'Response Data', type: 'object' },
+        { key: 'success', label: 'Success', type: 'boolean' },
+    ],
+    'transform.map': [
+        { key: '*', label: 'Custom fields', type: 'any' },
+    ],
+    'condition.if': [
+        { key: 'condition_result', label: 'Result', type: 'boolean' },
+        { key: 'branch', label: 'Branch', type: 'string' },
+    ],
+};
 
 const NODE_CONFIGS = {
     'trigger.telegram.message': {
         label: 'Telegram Trigger',
-        fields: [],  // No config needed for trigger
+        fields: [],
     },
     'telegram.send_message': {
         label: 'Telegram Send',
@@ -37,14 +61,52 @@ const NODE_CONFIGS = {
     }
 };
 
-export default function ConfigPanel({ selectedNode, onConfigChange }) {
+export default function ConfigPanel({ selectedNode, onConfigChange, nodes, edges }) {
     const [config, setConfig] = useState({});
+    const [activeField, setActiveField] = useState(null);
 
     useEffect(() => {
         if (selectedNode) {
             setConfig(selectedNode.data.config || {});
         }
     }, [selectedNode]);
+
+    // Get available input variables from previous nodes
+    const getAvailableInputs = () => {
+        if (!selectedNode || !nodes || !edges) return [];
+
+        // Find nodes that connect TO this node
+        const incomingEdges = edges.filter(e => e.target === selectedNode.id);
+        const inputs = [];
+
+        incomingEdges.forEach(edge => {
+            const sourceNode = nodes.find(n => n.id === edge.source);
+            if (sourceNode) {
+                const outputs = NODE_OUTPUTS[sourceNode.data.nodeType] || [];
+                outputs.forEach(out => {
+                    inputs.push({
+                        ...out,
+                        expression: `{{input.${out.key}}}`,
+                        sourceNode: sourceNode.data.label || sourceNode.id
+                    });
+                });
+            }
+        });
+
+        return inputs;
+    };
+
+    const handleChange = (key, value) => {
+        const newConfig = { ...config, [key]: value };
+        setConfig(newConfig);
+        onConfigChange(selectedNode.id, newConfig);
+    };
+
+    const insertVariable = (expression, fieldKey) => {
+        const currentValue = config[fieldKey] || '';
+        const newValue = currentValue + expression;
+        handleChange(fieldKey, newValue);
+    };
 
     if (!selectedNode) {
         return (
@@ -58,16 +120,59 @@ export default function ConfigPanel({ selectedNode, onConfigChange }) {
     }
 
     const nodeConfig = NODE_CONFIGS[selectedNode.data.nodeType] || { label: 'Unknown', fields: [] };
-
-    const handleChange = (key, value) => {
-        const newConfig = { ...config, [key]: value };
-        setConfig(newConfig);
-        onConfigChange(selectedNode.id, newConfig);
-    };
+    const availableInputs = getAvailableInputs();
 
     return (
         <div className="config-panel">
             <h2>{nodeConfig.label}</h2>
+
+            {/* Available Input Variables */}
+            {availableInputs.length > 0 && (
+                <div style={{ marginBottom: '16px' }}>
+                    <label style={{
+                        display: 'block',
+                        fontSize: '11px',
+                        textTransform: 'uppercase',
+                        color: 'var(--text-dim)',
+                        marginBottom: '8px',
+                        letterSpacing: '0.5px'
+                    }}>
+                        Available Inputs
+                    </label>
+                    <div style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '6px'
+                    }}>
+                        {availableInputs.map((input, idx) => (
+                            <button
+                                key={idx}
+                                onClick={() => activeField && insertVariable(input.expression, activeField)}
+                                style={{
+                                    padding: '4px 8px',
+                                    background: 'var(--bg-dark)',
+                                    border: '1px solid var(--border)',
+                                    borderRadius: '4px',
+                                    color: 'var(--accent)',
+                                    fontSize: '11px',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s'
+                                }}
+                                onMouseOver={(e) => e.target.style.borderColor = 'var(--accent)'}
+                                onMouseOut={(e) => e.target.style.borderColor = 'var(--border)'}
+                                title={`Click to insert ${input.expression}`}
+                            >
+                                {input.label}
+                            </button>
+                        ))}
+                    </div>
+                    {activeField && (
+                        <p style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '4px' }}>
+                            Click a variable to insert into "{activeField}"
+                        </p>
+                    )}
+                </div>
+            )}
 
             {nodeConfig.fields.length === 0 && (
                 <p style={{ color: 'var(--text-dim)', fontSize: '13px' }}>
@@ -84,11 +189,13 @@ export default function ConfigPanel({ selectedNode, onConfigChange }) {
                             value={config[field.key] || ''}
                             placeholder={field.placeholder}
                             onChange={(e) => handleChange(field.key, e.target.value)}
+                            onFocus={() => setActiveField(field.key)}
                         />
                     ) : field.type === 'select' ? (
                         <select
                             value={config[field.key] || field.options[0]}
                             onChange={(e) => handleChange(field.key, e.target.value)}
+                            onFocus={() => setActiveField(field.key)}
                             style={{
                                 width: '100%',
                                 padding: '8px 10px',
@@ -109,6 +216,7 @@ export default function ConfigPanel({ selectedNode, onConfigChange }) {
                             value={config[field.key] || ''}
                             placeholder={field.placeholder}
                             onChange={(e) => handleChange(field.key, e.target.value)}
+                            onFocus={() => setActiveField(field.key)}
                         />
                     )}
                 </div>

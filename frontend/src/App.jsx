@@ -204,6 +204,8 @@ export default function App() {
       <ConfigPanel
         selectedNode={selectedNode}
         onConfigChange={onConfigChange}
+        nodes={nodes}
+        edges={edges}
       />
     </div>
   );
