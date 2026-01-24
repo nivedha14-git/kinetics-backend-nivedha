@@ -27,8 +27,17 @@ from src.services.logging import ExecutionLogger
 
 # Node type -> Node class mapping
 NODE_REGISTRY: dict[str, type[BaseNode]] = {
-    # Telegram nodes
+    # Telegram trigger nodes (all use same TelegramTriggerNode)
     "trigger.telegram.message": TelegramTriggerNode,
+    "trigger.telegram.callback": TelegramTriggerNode,
+    "trigger.telegram.channel_post": TelegramTriggerNode,
+    "trigger.telegram.edited_message": TelegramTriggerNode,
+    "trigger.telegram.edited_channel_post": TelegramTriggerNode,
+    "trigger.telegram.inline_query": TelegramTriggerNode,
+    "trigger.telegram.poll": TelegramTriggerNode,
+    "trigger.telegram.pre_checkout": TelegramTriggerNode,
+    "trigger.telegram.shipping": TelegramTriggerNode,
+    # Telegram action nodes
     "telegram.send_message": TelegramSendNode,
     # HTTP nodes
     "http.request": HTTPRequestNode,
