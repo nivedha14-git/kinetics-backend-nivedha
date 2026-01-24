@@ -1,6 +1,6 @@
-                        /**
- * Custom node component for React Flow
- */
+/**
+* Custom node component for React Flow
+*/
 import { Handle, Position } from '@xyflow/react';
 
 const CATEGORY_COLORS = {
@@ -10,9 +10,23 @@ const CATEGORY_COLORS = {
 };
 
 const NODE_INFO = {
-    'trigger.telegram.message': { icon: '📩', label: 'Telegram Trigger', category: 'trigger' },
+    // Telegram triggers
+    'trigger.telegram.message': { icon: '💬', label: 'On Message', category: 'trigger' },
+    'trigger.telegram.callback': { icon: '🔘', label: 'On Callback Query', category: 'trigger' },
+    'trigger.telegram.channel_post': { icon: '📢', label: 'On Channel Post', category: 'trigger' },
+    'trigger.telegram.edited_message': { icon: '✏️', label: 'On Edited Message', category: 'trigger' },
+    'trigger.telegram.edited_channel_post': { icon: '📝', label: 'On Edited Channel Post', category: 'trigger' },
+    'trigger.telegram.inline_query': { icon: '🔍', label: 'On Inline Query', category: 'trigger' },
+    'trigger.telegram.poll': { icon: '📊', label: 'On Poll Change', category: 'trigger' },
+    'trigger.telegram.pre_checkout': { icon: '🛒', label: 'On Pre Checkout', category: 'trigger' },
+    'trigger.telegram.shipping': { icon: '📦', label: 'On Shipping Query', category: 'trigger' },
+    // Other triggers
+    'trigger.webhook': { icon: '🔗', label: 'Webhook Trigger', category: 'trigger' },
+    'trigger.schedule': { icon: '📅', label: 'Scheduled Trigger', category: 'trigger' },
+    // Actions
     'telegram.send_message': { icon: '📤', label: 'Telegram Send', category: 'action' },
     'http.request': { icon: '🌐', label: 'HTTP Request', category: 'action' },
+    // Logic
     'transform.map': { icon: '🔄', label: 'Transform', category: 'logic' },
     'condition.if': { icon: '❓', label: 'Condition', category: 'logic' },
 };
