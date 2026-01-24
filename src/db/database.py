@@ -16,17 +16,18 @@ from datetime import datetime
 DB_PATH = Path(__file__).parent.parent.parent / "data" / "kinetics.db"
 
 
-async def get_db() -> aiosqlite.Connection:
-    """Get database connection."""
+async def get_db_connection() -> aiosqlite.Connection:
+    """Create a new database connection."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = await aiosqlite.connect(DB_PATH)
+    db = await aiosqlite.connect(str(DB_PATH))
     db.row_factory = aiosqlite.Row
     return db
 
 
 async def init_db() -> None:
     """Initialize database tables."""
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         await db.executescript("""
             CREATE TABLE IF NOT EXISTS workflows (
                 id TEXT PRIMARY KEY,
@@ -67,6 +68,8 @@ async def init_db() -> None:
                 ON node_results(execution_id);
         """)
         await db.commit()
+    finally:
+        await db.close()
 
 
 # ============== Workflow CRUD ==============
@@ -78,19 +81,23 @@ async def create_workflow(
 ) -> dict:
     """Create a new workflow."""
     now = datetime.utcnow().isoformat()
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         await db.execute(
             """INSERT INTO workflows (id, name, definition, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?)""",
             (workflow_id, name, json.dumps(definition), now, now)
         )
         await db.commit()
+    finally:
+        await db.close()
     return {"id": workflow_id, "name": name, "definition": definition}
 
 
 async def get_workflow(workflow_id: str) -> dict | None:
     """Get a workflow by ID."""
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         cursor = await db.execute(
             "SELECT * FROM workflows WHERE id = ?", (workflow_id,)
         )
@@ -103,17 +110,22 @@ async def get_workflow(workflow_id: str) -> dict | None:
                 "created_at": row["created_at"],
                 "updated_at": row["updated_at"]
             }
+    finally:
+        await db.close()
     return None
 
 
 async def list_workflows() -> list[dict]:
     """List all workflows."""
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         cursor = await db.execute(
             "SELECT id, name, created_at, updated_at FROM workflows ORDER BY updated_at DESC"
         )
         rows = await cursor.fetchall()
         return [dict(row) for row in rows]
+    finally:
+        await db.close()
 
 
 async def update_workflow(
@@ -130,24 +142,30 @@ async def update_workflow(
     new_name = name or existing["name"]
     new_def = definition or existing["definition"]
 
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         await db.execute(
             """UPDATE workflows SET name = ?, definition = ?, updated_at = ?
                WHERE id = ?""",
             (new_name, json.dumps(new_def), now, workflow_id)
         )
         await db.commit()
+    finally:
+        await db.close()
     return await get_workflow(workflow_id)
 
 
 async def delete_workflow(workflow_id: str) -> bool:
     """Delete a workflow."""
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         cursor = await db.execute(
             "DELETE FROM workflows WHERE id = ?", (workflow_id,)
         )
         await db.commit()
         return cursor.rowcount > 0
+    finally:
+        await db.close()
 
 
 # ============== Execution CRUD ==============
@@ -159,13 +177,16 @@ async def create_execution(
 ) -> dict:
     """Create a new execution record."""
     now = datetime.utcnow().isoformat()
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         await db.execute(
             """INSERT INTO executions (id, workflow_id, status, started_at)
                VALUES (?, ?, ?, ?)""",
             (execution_id, workflow_id, status, now)
         )
         await db.commit()
+    finally:
+        await db.close()
     return {"id": execution_id, "workflow_id": workflow_id, "status": status}
 
 
@@ -177,7 +198,8 @@ async def update_execution(
 ) -> None:
     """Update execution status."""
     now = datetime.utcnow().isoformat()
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         await db.execute(
             """UPDATE executions 
                SET status = ?, error = ?, final_output = ?, completed_at = ?
@@ -185,11 +207,14 @@ async def update_execution(
             (status, error, json.dumps(final_output) if final_output else None, now, execution_id)
         )
         await db.commit()
+    finally:
+        await db.close()
 
 
 async def get_execution(execution_id: str) -> dict | None:
     """Get execution with node results."""
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         # Get execution
         cursor = await db.execute(
             "SELECT * FROM executions WHERE id = ?", (execution_id,)
@@ -227,6 +252,8 @@ async def get_execution(execution_id: str) -> dict | None:
             for r in rows
         ]
         return execution
+    finally:
+        await db.close()
 
 
 async def list_executions(
@@ -234,7 +261,8 @@ async def list_executions(
     limit: int = 50
 ) -> list[dict]:
     """List executions."""
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         if workflow_id:
             cursor = await db.execute(
                 """SELECT id, workflow_id, status, started_at, completed_at 
@@ -250,6 +278,8 @@ async def list_executions(
             )
         rows = await cursor.fetchall()
         return [dict(row) for row in rows]
+    finally:
+        await db.close()
 
 
 async def save_node_result(
@@ -264,7 +294,8 @@ async def save_node_result(
 ) -> None:
     """Save a node execution result."""
     now = datetime.utcnow().isoformat()
-    async with await get_db() as db:
+    db = await get_db_connection()
+    try:
         await db.execute(
             """INSERT INTO node_results 
                (execution_id, node_id, node_type, status, input_data, output_data, error, duration_ms, created_at)
@@ -277,3 +308,5 @@ async def save_node_result(
             )
         )
         await db.commit()
+    finally:
+        await db.close()
