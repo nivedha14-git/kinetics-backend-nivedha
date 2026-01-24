@@ -165,15 +165,17 @@ export default function ConfigPanel({ selectedNode, onConfigChange, nodes, edges
     };
 
     const insertVariable = (expression, fieldKey) => {
-        if (fieldKey === null) return;
+        if (!fieldKey) return;
 
         // Handle transform mapping value insertion
-        if (fieldKey.startsWith('mapping_value_')) {
+        if (fieldKey.startsWith && fieldKey.startsWith('mapping_value_')) {
             const idx = parseInt(fieldKey.replace('mapping_value_', ''));
-            const newMappings = [...mappings];
-            newMappings[idx].value = (newMappings[idx].value || '') + expression;
-            setMappings(newMappings);
-            updateMappingConfig(newMappings);
+            if (mappings[idx]) {
+                const newMappings = [...mappings];
+                newMappings[idx].value = (newMappings[idx].value || '') + expression;
+                setMappings(newMappings);
+                updateMappingConfig(newMappings);
+            }
             return;
         }
 
