@@ -59,3 +59,28 @@ export async function getExecution(id) {
     if (!res.ok) throw new Error('Execution not found');
     return res.json();
 }
+
+// ============== Credentials ==============
+
+export async function listCredentials() {
+    const res = await fetch(`${API_BASE}/credentials`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.credentials || [];
+}
+
+export async function createCredential(credential) {
+    const res = await fetch(`${API_BASE}/credentials`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credential)
+    });
+    return res.json();
+}
+
+export async function deleteCredential(id) {
+    const res = await fetch(`${API_BASE}/credentials/${id}`, {
+        method: 'DELETE'
+    });
+    return res.json();
+}

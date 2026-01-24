@@ -62,6 +62,14 @@ async def init_db() -> None:
                 FOREIGN KEY (execution_id) REFERENCES executions(id)
             );
 
+            CREATE TABLE IF NOT EXISTS credentials (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                service TEXT NOT NULL,
+                token TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_executions_workflow 
                 ON executions(workflow_id);
             CREATE INDEX IF NOT EXISTS idx_node_results_execution 
@@ -308,5 +316,93 @@ async def save_node_result(
             )
         )
         await db.commit()
+    finally:
+        await db.close()
+
+
+# ============== Credentials CRUD ==============
+
+async def create_credential(
+    credential_id: str,
+    name: str,
+    service: str,
+    token: str
+) -> dict:
+    """Create a new credential."""
+    now = datetime.utcnow().isoformat()
+    db = await get_db_connection()
+    try:
+        await db.execute(
+            """INSERT INTO credentials (id, name, service, token, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (credential_id, name, service, token, now)
+        )
+        await db.commit()
+    finally:
+        await db.close()
+    return {"id": credential_id, "name": name, "service": service}
+
+
+async def list_credentials() -> list[dict]:
+    """List all credentials (tokens masked)."""
+    db = await get_db_connection()
+    try:
+        cursor = await db.execute(
+            "SELECT id, name, service, token, created_at FROM credentials ORDER BY created_at DESC"
+        )
+        rows = await cursor.fetchall()
+        return [
+            {
+                "id": row["id"],
+                "name": row["name"],
+                "service": row["service"],
+                "token": row["token"][:8] + "..." if row["token"] else "",
+                "created_at": row["created_at"]
+            }
+            for row in rows
+        ]
+    finally:
+        await db.close()
+
+
+async def get_credential(credential_id: str) -> dict | None:
+    """Get a credential by ID (full token)."""
+    db = await get_db_connection()
+    try:
+        cursor = await db.execute(
+            "SELECT * FROM credentials WHERE id = ?", (credential_id,)
+        )
+        row = await cursor.fetchone()
+        if row:
+            return dict(row)
+    finally:
+        await db.close()
+    return None
+
+
+async def get_credential_by_token(token: str) -> dict | None:
+    """Get a credential by its token."""
+    db = await get_db_connection()
+    try:
+        cursor = await db.execute(
+            "SELECT * FROM credentials WHERE token = ?", (token,)
+        )
+        row = await cursor.fetchone()
+        if row:
+            return dict(row)
+    finally:
+        await db.close()
+    return None
+
+
+async def delete_credential(credential_id: str) -> bool:
+    """Delete a credential."""
+    db = await get_db_connection()
+    try:
+        cursor = await db.execute(
+            "DELETE FROM credentials WHERE id = ?", (credential_id,)
+        )
+        await db.commit()
+        return cursor.rowcount > 0
     finally:
         await db.close()

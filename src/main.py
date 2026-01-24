@@ -148,12 +148,44 @@ async def get_workflow_for_event(payload: dict) -> Workflow | None:
     return None
 
 
+# ============== Credentials Routes ==============
+
+@app.get("/credentials")
+async def api_list_credentials():
+    """List all credentials (tokens masked)."""
+    credentials = await db.list_credentials()
+    return {"credentials": credentials}
+
+
+@app.post("/credentials")
+async def api_create_credential(request: Request):
+    """Create a new credential."""
+    data = await request.json()
+    credential_id = str(uuid.uuid4())
+    result = await db.create_credential(
+        credential_id=credential_id,
+        name=data.get("name", "Unnamed"),
+        service=data.get("service", "telegram"),
+        token=data.get("token", "")
+    )
+    return result
+
+
+@app.delete("/credentials/{credential_id}")
+async def api_delete_credential(credential_id: str):
+    """Delete a credential."""
+    deleted = await db.delete_credential(credential_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Credential not found")
+    return {"deleted": True}
+
+
 # ============== Health Check ==============
 
 @app.get("/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "ok", "service": "kinetics", "version": "0.2.0"}
+    return {"status": "ok", "service": "kinetics", "version": "0.3.0"}
 
 
 # ============== Webhook Routes ==============
