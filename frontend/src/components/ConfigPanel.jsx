@@ -127,14 +127,31 @@ export default function ConfigPanel({ selectedNode, onConfigChange, nodes, edges
         incomingEdges.forEach(edge => {
             const sourceNode = nodes.find(n => n.id === edge.source);
             if (sourceNode) {
-                const outputs = NODE_OUTPUTS[sourceNode.data.nodeType] || [];
-                outputs.forEach(out => {
-                    inputs.push({
-                        ...out,
-                        expression: `{{input.${out.key}}}`,
-                        sourceNode: sourceNode.data.label || sourceNode.id
+                // For Transform nodes, use the configured mapping variables
+                if (sourceNode.data.nodeType === 'transform.map') {
+                    const mapping = sourceNode.data.config?.mapping;
+                    if (mapping && typeof mapping === 'object') {
+                        Object.keys(mapping).forEach(varName => {
+                            inputs.push({
+                                key: varName,
+                                label: varName,
+                                type: 'any',
+                                expression: `{{input.${varName}}}`,
+                                sourceNode: sourceNode.data.label || 'Transform'
+                            });
+                        });
+                    }
+                } else {
+                    // Use predefined outputs for other node types
+                    const outputs = NODE_OUTPUTS[sourceNode.data.nodeType] || [];
+                    outputs.forEach(out => {
+                        inputs.push({
+                            ...out,
+                            expression: `{{input.${out.key}}}`,
+                            sourceNode: sourceNode.data.label || sourceNode.id
+                        });
                     });
-                });
+                }
             }
         });
 
