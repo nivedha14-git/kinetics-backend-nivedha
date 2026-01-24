@@ -1,0 +1,279 @@
+"""
+Database layer using SQLite with aiosqlite.
+
+Tables:
+- workflows: Workflow definitions (JSON)
+- executions: Execution records
+- node_results: Individual node execution results
+"""
+import aiosqlite
+import json
+from pathlib import Path
+from typing import Any
+from datetime import datetime
+
+# Default database path
+DB_PATH = Path(__file__).parent.parent.parent / "data" / "kinetics.db"
+
+
+async def get_db() -> aiosqlite.Connection:
+    """Get database connection."""
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    db = await aiosqlite.connect(DB_PATH)
+    db.row_factory = aiosqlite.Row
+    return db
+
+
+async def init_db() -> None:
+    """Initialize database tables."""
+    async with await get_db() as db:
+        await db.executescript("""
+            CREATE TABLE IF NOT EXISTS workflows (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                definition TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS executions (
+                id TEXT PRIMARY KEY,
+                workflow_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                error TEXT,
+                final_output TEXT,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                FOREIGN KEY (workflow_id) REFERENCES workflows(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS node_results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                execution_id TEXT NOT NULL,
+                node_id TEXT NOT NULL,
+                node_type TEXT NOT NULL,
+                status TEXT NOT NULL,
+                input_data TEXT,
+                output_data TEXT,
+                error TEXT,
+                duration_ms REAL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (execution_id) REFERENCES executions(id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_executions_workflow 
+                ON executions(workflow_id);
+            CREATE INDEX IF NOT EXISTS idx_node_results_execution 
+                ON node_results(execution_id);
+        """)
+        await db.commit()
+
+
+# ============== Workflow CRUD ==============
+
+async def create_workflow(
+    workflow_id: str,
+    name: str,
+    definition: dict
+) -> dict:
+    """Create a new workflow."""
+    now = datetime.utcnow().isoformat()
+    async with await get_db() as db:
+        await db.execute(
+            """INSERT INTO workflows (id, name, definition, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (workflow_id, name, json.dumps(definition), now, now)
+        )
+        await db.commit()
+    return {"id": workflow_id, "name": name, "definition": definition}
+
+
+async def get_workflow(workflow_id: str) -> dict | None:
+    """Get a workflow by ID."""
+    async with await get_db() as db:
+        cursor = await db.execute(
+            "SELECT * FROM workflows WHERE id = ?", (workflow_id,)
+        )
+        row = await cursor.fetchone()
+        if row:
+            return {
+                "id": row["id"],
+                "name": row["name"],
+                "definition": json.loads(row["definition"]),
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"]
+            }
+    return None
+
+
+async def list_workflows() -> list[dict]:
+    """List all workflows."""
+    async with await get_db() as db:
+        cursor = await db.execute(
+            "SELECT id, name, created_at, updated_at FROM workflows ORDER BY updated_at DESC"
+        )
+        rows = await cursor.fetchall()
+        return [dict(row) for row in rows]
+
+
+async def update_workflow(
+    workflow_id: str,
+    name: str | None = None,
+    definition: dict | None = None
+) -> dict | None:
+    """Update a workflow."""
+    existing = await get_workflow(workflow_id)
+    if not existing:
+        return None
+
+    now = datetime.utcnow().isoformat()
+    new_name = name or existing["name"]
+    new_def = definition or existing["definition"]
+
+    async with await get_db() as db:
+        await db.execute(
+            """UPDATE workflows SET name = ?, definition = ?, updated_at = ?
+               WHERE id = ?""",
+            (new_name, json.dumps(new_def), now, workflow_id)
+        )
+        await db.commit()
+    return await get_workflow(workflow_id)
+
+
+async def delete_workflow(workflow_id: str) -> bool:
+    """Delete a workflow."""
+    async with await get_db() as db:
+        cursor = await db.execute(
+            "DELETE FROM workflows WHERE id = ?", (workflow_id,)
+        )
+        await db.commit()
+        return cursor.rowcount > 0
+
+
+# ============== Execution CRUD ==============
+
+async def create_execution(
+    execution_id: str,
+    workflow_id: str,
+    status: str = "running"
+) -> dict:
+    """Create a new execution record."""
+    now = datetime.utcnow().isoformat()
+    async with await get_db() as db:
+        await db.execute(
+            """INSERT INTO executions (id, workflow_id, status, started_at)
+               VALUES (?, ?, ?, ?)""",
+            (execution_id, workflow_id, status, now)
+        )
+        await db.commit()
+    return {"id": execution_id, "workflow_id": workflow_id, "status": status}
+
+
+async def update_execution(
+    execution_id: str,
+    status: str,
+    error: str | None = None,
+    final_output: dict | None = None
+) -> None:
+    """Update execution status."""
+    now = datetime.utcnow().isoformat()
+    async with await get_db() as db:
+        await db.execute(
+            """UPDATE executions 
+               SET status = ?, error = ?, final_output = ?, completed_at = ?
+               WHERE id = ?""",
+            (status, error, json.dumps(final_output) if final_output else None, now, execution_id)
+        )
+        await db.commit()
+
+
+async def get_execution(execution_id: str) -> dict | None:
+    """Get execution with node results."""
+    async with await get_db() as db:
+        # Get execution
+        cursor = await db.execute(
+            "SELECT * FROM executions WHERE id = ?", (execution_id,)
+        )
+        row = await cursor.fetchone()
+        if not row:
+            return None
+
+        execution = {
+            "id": row["id"],
+            "workflow_id": row["workflow_id"],
+            "status": row["status"],
+            "error": row["error"],
+            "final_output": json.loads(row["final_output"]) if row["final_output"] else None,
+            "started_at": row["started_at"],
+            "completed_at": row["completed_at"]
+        }
+
+        # Get node results
+        cursor = await db.execute(
+            "SELECT * FROM node_results WHERE execution_id = ? ORDER BY id",
+            (execution_id,)
+        )
+        rows = await cursor.fetchall()
+        execution["node_results"] = [
+            {
+                "node_id": r["node_id"],
+                "node_type": r["node_type"],
+                "status": r["status"],
+                "input": json.loads(r["input_data"]) if r["input_data"] else None,
+                "output": json.loads(r["output_data"]) if r["output_data"] else None,
+                "error": r["error"],
+                "duration_ms": r["duration_ms"]
+            }
+            for r in rows
+        ]
+        return execution
+
+
+async def list_executions(
+    workflow_id: str | None = None,
+    limit: int = 50
+) -> list[dict]:
+    """List executions."""
+    async with await get_db() as db:
+        if workflow_id:
+            cursor = await db.execute(
+                """SELECT id, workflow_id, status, started_at, completed_at 
+                   FROM executions WHERE workflow_id = ?
+                   ORDER BY started_at DESC LIMIT ?""",
+                (workflow_id, limit)
+            )
+        else:
+            cursor = await db.execute(
+                """SELECT id, workflow_id, status, started_at, completed_at 
+                   FROM executions ORDER BY started_at DESC LIMIT ?""",
+                (limit,)
+            )
+        rows = await cursor.fetchall()
+        return [dict(row) for row in rows]
+
+
+async def save_node_result(
+    execution_id: str,
+    node_id: str,
+    node_type: str,
+    status: str,
+    input_data: dict | None = None,
+    output_data: dict | None = None,
+    error: str | None = None,
+    duration_ms: float = 0
+) -> None:
+    """Save a node execution result."""
+    now = datetime.utcnow().isoformat()
+    async with await get_db() as db:
+        await db.execute(
+            """INSERT INTO node_results 
+               (execution_id, node_id, node_type, status, input_data, output_data, error, duration_ms, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                execution_id, node_id, node_type, status,
+                json.dumps(input_data) if input_data else None,
+                json.dumps(output_data) if output_data else None,
+                error, duration_ms, now
+            )
+        )
+        await db.commit()

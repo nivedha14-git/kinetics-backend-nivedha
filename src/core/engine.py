@@ -19,13 +19,23 @@ from src.core.models import (
 )
 from src.nodes.base import BaseNode, NodeExecutionError
 from src.nodes.telegram import TelegramTriggerNode, TelegramSendNode
+from src.nodes.http import HTTPRequestNode
+from src.nodes.transform import TransformNode
+from src.nodes.condition import ConditionNode
 from src.services.logging import ExecutionLogger
 
 
 # Node type -> Node class mapping
 NODE_REGISTRY: dict[str, type[BaseNode]] = {
+    # Telegram nodes
     "trigger.telegram.message": TelegramTriggerNode,
     "telegram.send_message": TelegramSendNode,
+    # HTTP nodes
+    "http.request": HTTPRequestNode,
+    # Transform nodes
+    "transform.map": TransformNode,
+    # Condition nodes
+    "condition.if": ConditionNode,
 }
 
 
