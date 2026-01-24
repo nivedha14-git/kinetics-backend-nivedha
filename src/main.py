@@ -98,18 +98,54 @@ async def load_workflow(workflow_id: str) -> Workflow | None:
     return load_workflow_from_file(workflow_id)
 
 
-async def get_workflow_for_token(bot_token: str) -> Workflow | None:
-    """Get the workflow associated with a bot token."""
-    # Try to get from database (look for workflow with telegram trigger)
+async def get_workflow_for_event(payload: dict) -> Workflow | None:
+    """
+    Get the workflow that matches the incoming Telegram event type.
+    
+    Detects event type from payload and finds workflow with matching trigger.
+    """
+    # Detect event type from payload
+    event_type = None
+    if "callback_query" in payload:
+        event_type = "trigger.telegram.callback"
+    elif "channel_post" in payload:
+        event_type = "trigger.telegram.channel_post"
+    elif "edited_message" in payload:
+        event_type = "trigger.telegram.edited_message"
+    elif "edited_channel_post" in payload:
+        event_type = "trigger.telegram.edited_channel_post"
+    elif "inline_query" in payload:
+        event_type = "trigger.telegram.inline_query"
+    elif "poll" in payload or "poll_answer" in payload:
+        event_type = "trigger.telegram.poll"
+    elif "pre_checkout_query" in payload:
+        event_type = "trigger.telegram.pre_checkout"
+    elif "shipping_query" in payload:
+        event_type = "trigger.telegram.shipping"
+    elif "message" in payload:
+        event_type = "trigger.telegram.message"
+    
+    if not event_type:
+        return None
+    
+    # Find workflow with matching trigger type
     workflows = await db.list_workflows()
     for wf in workflows:
         full_wf = await db.get_workflow(wf["id"])
         if full_wf:
             for node in full_wf["definition"].get("nodes", []):
-                if node.get("type") == "trigger.telegram.message":
+                if node.get("type") == event_type:
                     return Workflow(**full_wf["definition"])
-    # Fall back to echo_bot file
-    return load_workflow_from_file("echo_bot")
+    
+    # Fallback: try any Telegram trigger workflow
+    for wf in workflows:
+        full_wf = await db.get_workflow(wf["id"])
+        if full_wf:
+            for node in full_wf["definition"].get("nodes", []):
+                if node.get("type", "").startswith("trigger.telegram."):
+                    return Workflow(**full_wf["definition"])
+    
+    return None
 
 
 # ============== Health Check ==============
@@ -130,9 +166,9 @@ async def telegram_webhook(token: str, request: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
-    workflow = await get_workflow_for_token(token)
+    workflow = await get_workflow_for_event(payload)
     if not workflow:
-        raise HTTPException(status_code=404, detail="No workflow configured for this bot")
+        raise HTTPException(status_code=404, detail="No workflow configured for this event type")
 
     context = {
         "bot_token": token,
