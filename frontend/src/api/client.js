@@ -84,3 +84,45 @@ export async function deleteCredential(id) {
     });
     return res.json();
 }
+
+// ============== Google OAuth ==============
+
+export async function getGoogleAuthStatus() {
+    const res = await fetch(`${API_BASE}/auth/google/status`);
+    if (!res.ok) return { connected: false };
+    return res.json();
+}
+
+export function getGoogleAuthUrl() {
+    return `${API_BASE}/auth/google`;
+}
+
+export async function disconnectGoogle(credentialId) {
+    const res = await fetch(`${API_BASE}/auth/google/${credentialId}`, {
+        method: 'DELETE'
+    });
+    return res.json();
+}
+
+// ============== Google Sheets ==============
+
+export async function listGoogleSpreadsheets() {
+    const res = await fetch(`${API_BASE}/google/spreadsheets`);
+    if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.detail || 'Failed to fetch spreadsheets');
+    }
+    const data = await res.json();
+    return data.spreadsheets || [];
+}
+
+export async function listGoogleSheets(spreadsheetId) {
+    const res = await fetch(`${API_BASE}/google/spreadsheets/${spreadsheetId}/sheets`);
+    if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.detail || 'Failed to fetch sheets');
+    }
+    const data = await res.json();
+    return data.sheets || [];
+}
+

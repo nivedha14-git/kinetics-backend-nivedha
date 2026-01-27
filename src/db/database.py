@@ -74,6 +74,16 @@ async def init_db() -> None:
                 ON executions(workflow_id);
             CREATE INDEX IF NOT EXISTS idx_node_results_execution 
                 ON node_results(execution_id);
+
+            CREATE TABLE IF NOT EXISTS google_credentials (
+                id TEXT PRIMARY KEY,
+                user_email TEXT NOT NULL,
+                access_token TEXT NOT NULL,
+                refresh_token TEXT NOT NULL,
+                token_expiry TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
         """)
         await db.commit()
     finally:
@@ -401,6 +411,103 @@ async def delete_credential(credential_id: str) -> bool:
     try:
         cursor = await db.execute(
             "DELETE FROM credentials WHERE id = ?", (credential_id,)
+        )
+        await db.commit()
+        return cursor.rowcount > 0
+    finally:
+        await db.close()
+
+
+# ============== Google Credentials CRUD ==============
+
+async def save_google_credential(
+    credential_id: str,
+    user_email: str,
+    access_token: str,
+    refresh_token: str,
+    token_expiry: str
+) -> dict:
+    """Save or update Google OAuth credentials."""
+    now = datetime.utcnow().isoformat()
+    db = await get_db_connection()
+    try:
+        # Check if credential exists for this email
+        cursor = await db.execute(
+            "SELECT id FROM google_credentials WHERE user_email = ?", (user_email,)
+        )
+        existing = await cursor.fetchone()
+        
+        if existing:
+            # Update existing
+            await db.execute(
+                """UPDATE google_credentials 
+                   SET access_token = ?, refresh_token = ?, token_expiry = ?, updated_at = ?
+                   WHERE user_email = ?""",
+                (access_token, refresh_token, token_expiry, now, user_email)
+            )
+            credential_id = existing["id"]
+        else:
+            # Insert new
+            await db.execute(
+                """INSERT INTO google_credentials 
+                   (id, user_email, access_token, refresh_token, token_expiry, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (credential_id, user_email, access_token, refresh_token, token_expiry, now, now)
+            )
+        await db.commit()
+    finally:
+        await db.close()
+    
+    return {"id": credential_id, "user_email": user_email}
+
+
+async def get_google_credential(credential_id: str | None = None) -> dict | None:
+    """Get Google OAuth credentials. If no ID provided, returns the first available."""
+    db = await get_db_connection()
+    try:
+        if credential_id:
+            cursor = await db.execute(
+                "SELECT * FROM google_credentials WHERE id = ?", (credential_id,)
+            )
+        else:
+            cursor = await db.execute(
+                "SELECT * FROM google_credentials ORDER BY updated_at DESC LIMIT 1"
+            )
+        row = await cursor.fetchone()
+        if row:
+            return {
+                "id": row["id"],
+                "user_email": row["user_email"],
+                "access_token": row["access_token"],
+                "refresh_token": row["refresh_token"],
+                "token_expiry": row["token_expiry"],
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"]
+            }
+    finally:
+        await db.close()
+    return None
+
+
+async def list_google_credentials() -> list[dict]:
+    """List all Google OAuth credentials (tokens masked)."""
+    db = await get_db_connection()
+    try:
+        cursor = await db.execute(
+            "SELECT id, user_email, created_at, updated_at FROM google_credentials ORDER BY updated_at DESC"
+        )
+        rows = await cursor.fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        await db.close()
+
+
+async def delete_google_credential(credential_id: str) -> bool:
+    """Delete Google OAuth credentials."""
+    db = await get_db_connection()
+    try:
+        cursor = await db.execute(
+            "DELETE FROM google_credentials WHERE id = ?", (credential_id,)
         )
         await db.commit()
         return cursor.rowcount > 0

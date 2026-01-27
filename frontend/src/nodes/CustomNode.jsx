@@ -26,6 +26,7 @@ const NODE_INFO = {
     // Actions
     'telegram.send_message': { icon: '📤', label: 'Telegram Send', category: 'action' },
     'http.request': { icon: '🌐', label: 'HTTP Request', category: 'action' },
+    'google.sheets.read': { icon: '📊', label: 'Google Sheets', category: 'action' },
     // Logic
     'transform.map': { icon: '🔄', label: 'Transform', category: 'logic' },
     'condition.if': { icon: '❓', label: 'Condition', category: 'logic' },
@@ -70,7 +71,20 @@ export default function CustomNode({ data, selected }) {
                         {data.config.method || 'GET'} {data.config.url.slice(0, 20)}...
                     </div>
                 )}
-                {!data.config?.text && !data.config?.url && (
+                {data.config?.spreadsheet_name && (
+                    <div style={{
+                        maxWidth: '160px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        fontSize: '11px',
+                        color: 'var(--accent)'
+                    }}>
+                        {data.config.spreadsheet_name}
+                        {data.config.sheet_name && ` → ${data.config.sheet_name}`}
+                    </div>
+                )}
+                {!data.config?.text && !data.config?.url && !data.config?.spreadsheet_name && (
                     <span style={{ opacity: 0.5 }}>Click to configure</span>
                 )}
             </div>

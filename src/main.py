@@ -204,6 +204,131 @@ async def api_delete_credential(credential_id: str):
     return {"deleted": True}
 
 
+# ============== Google OAuth Routes ==============
+
+from fastapi.responses import RedirectResponse
+from src.services import google_auth
+
+
+@app.get("/auth/google")
+async def google_auth_redirect():
+    """Redirect user to Google OAuth consent screen."""
+    try:
+        auth_url = google_auth.get_google_auth_url()
+        return RedirectResponse(url=auth_url)
+    except ValueError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/auth/google/callback")
+async def google_auth_callback(code: str = None, error: str = None):
+    """Handle Google OAuth callback and store tokens."""
+    if error:
+        # Redirect to frontend with error
+        return RedirectResponse(url=f"/?google_auth_error={error}")
+    
+    if not code:
+        raise HTTPException(status_code=400, detail="Missing authorization code")
+    
+    try:
+        # Exchange code for tokens
+        tokens = google_auth.exchange_code_for_tokens(code)
+        
+        # Save to database
+        credential_id = str(uuid.uuid4())
+        await db.save_google_credential(
+            credential_id=credential_id,
+            user_email=tokens["user_email"],
+            access_token=tokens["access_token"],
+            refresh_token=tokens["refresh_token"],
+            token_expiry=tokens["token_expiry"]
+        )
+        
+        # Redirect to frontend settings with success
+        return RedirectResponse(url="/settings?google_auth=success")
+    except Exception as e:
+        return RedirectResponse(url=f"/settings?google_auth_error={str(e)}")
+
+
+@app.get("/auth/google/status")
+async def google_auth_status():
+    """Check if user has valid Google credentials."""
+    cred = await db.get_google_credential()
+    if cred:
+        return {
+            "connected": True,
+            "email": cred["user_email"],
+            "credential_id": cred["id"]
+        }
+    return {"connected": False}
+
+
+@app.delete("/auth/google/{credential_id}")
+async def disconnect_google(credential_id: str):
+    """Disconnect Google account."""
+    deleted = await db.delete_google_credential(credential_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Google credential not found")
+    return {"disconnected": True}
+
+
+# ============== Google Sheets API Routes ==============
+
+@app.get("/google/spreadsheets")
+async def list_google_spreadsheets():
+    """List user's Google Spreadsheets."""
+    cred = await db.get_google_credential()
+    if not cred:
+        raise HTTPException(status_code=401, detail="Google account not connected")
+    
+    try:
+        credentials = google_auth.get_valid_credentials(cred)
+        spreadsheets = google_auth.list_spreadsheets(credentials)
+        
+        # Update tokens if refreshed
+        if credentials.token != cred["access_token"]:
+            await db.save_google_credential(
+                credential_id=cred["id"],
+                user_email=cred["user_email"],
+                access_token=credentials.token,
+                refresh_token=cred["refresh_token"],
+                token_expiry=credentials.expiry.isoformat() if credentials.expiry else ""
+            )
+        
+        return {"spreadsheets": spreadsheets}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list spreadsheets: {str(e)}")
+
+
+@app.get("/google/spreadsheets/{spreadsheet_id}/sheets")
+async def list_google_sheets(spreadsheet_id: str):
+    """List sheets in a Google Spreadsheet."""
+    cred = await db.get_google_credential()
+    if not cred:
+        raise HTTPException(status_code=401, detail="Google account not connected")
+    
+    try:
+        credentials = google_auth.get_valid_credentials(cred)
+        sheets = google_auth.list_sheets_in_spreadsheet(credentials, spreadsheet_id)
+        return {"sheets": sheets}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list sheets: {str(e)}")
+
+
+@app.get("/google/spreadsheets/{spreadsheet_id}/sheets/{sheet_name}/data")
+async def read_google_sheet_data(spreadsheet_id: str, sheet_name: str, range: str = None):
+    """Read data from a Google Sheet."""
+    cred = await db.get_google_credential()
+    if not cred:
+        raise HTTPException(status_code=401, detail="Google account not connected")
+    
+    try:
+        credentials = google_auth.get_valid_credentials(cred)
+        data = google_auth.read_sheet_data(credentials, spreadsheet_id, sheet_name, range)
+        return data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to read sheet data: {str(e)}")
+
 
 # ============== Health Check ==============
 

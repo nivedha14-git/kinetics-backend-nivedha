@@ -2,6 +2,7 @@
  * Node configuration panel with input variable tokens and improved Transform UI
  */
 import { useState, useEffect } from 'react';
+import { getGoogleAuthStatus, listGoogleSpreadsheets, listGoogleSheets } from '../api/client';
 
 // Available output fields from each node type
 const TELEGRAM_MESSAGE_OUTPUTS = [
@@ -59,6 +60,11 @@ const NODE_OUTPUTS = {
         { key: 'condition_result', label: 'Result', type: 'boolean' },
         { key: 'branch', label: 'Branch', type: 'string' },
     ],
+    'google.sheets.read': [
+        { key: 'headers', label: 'Headers', type: 'array' },
+        { key: 'rows', label: 'Rows', type: 'array' },
+        { key: 'row_count', label: 'Row Count', type: 'number' },
+    ],
 };
 
 const NODE_CONFIGS = {
@@ -91,6 +97,11 @@ const NODE_CONFIGS = {
             { key: 'operator', label: 'Operator', type: 'select', options: ['equals', 'not_equals', 'contains', 'gt', 'lt'] },
             { key: 'value', label: 'Value', type: 'text', placeholder: 'hello' }
         ]
+    },
+    'google.sheets.read': {
+        label: 'Google Sheets',
+        fields: [],
+        useCustomUI: 'googleSheets'
     }
 };
 
@@ -98,6 +109,14 @@ export default function ConfigPanel({ selectedNode, onConfigChange, nodes, edges
     const [config, setConfig] = useState({});
     const [activeField, setActiveField] = useState(null);
     const [mappings, setMappings] = useState([{ variable: '', value: '' }]);
+
+    // Google Sheets state
+    const [googleConnected, setGoogleConnected] = useState(false);
+    const [spreadsheets, setSpreadsheets] = useState([]);
+    const [sheets, setSheets] = useState([]);
+    const [loadingSpreadsheets, setLoadingSpreadsheets] = useState(false);
+    const [loadingSheets, setLoadingSheets] = useState(false);
+    const [sheetsError, setSheetsError] = useState(null);
 
     useEffect(() => {
         if (selectedNode) {

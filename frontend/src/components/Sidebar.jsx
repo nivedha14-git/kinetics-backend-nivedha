@@ -45,6 +45,7 @@ const NODE_GROUPS = {
         nodes: [
             { type: 'telegram.send_message', label: 'Telegram Send', icon: '📤', category: 'action' },
             { type: 'http.request', label: 'HTTP Request', icon: '🌐', category: 'action' },
+            { type: 'google.sheets.read', label: 'Google Sheets', icon: '📊', category: 'action' },
         ]
     },
     logic: {
